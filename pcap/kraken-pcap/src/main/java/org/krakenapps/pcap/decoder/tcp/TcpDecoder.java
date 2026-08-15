@@ -21,6 +21,7 @@ import org.krakenapps.pcap.decoder.ip.IpProcessor;
 import org.krakenapps.pcap.decoder.ip.Ipv4Packet;
 import org.krakenapps.pcap.decoder.ipv6.Ipv6Packet;
 import org.krakenapps.pcap.decoder.ipv6.Ipv6Processor;
+import org.krakenapps.pcap.util.HexFormatter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -138,37 +139,32 @@ public class TcpDecoder implements IpProcessor, Ipv6Processor {
 	}
 
 	private boolean isSack(TcpPacket packet) {
-		if (packet.getOptions() == null)
+		byte[] options = packet.getOptions();
+		if (options == null)
 			return false;
-		else {
-			byte[] options = packet.getOptions();
-			int offset = 0;
 
-			while (offset < options.length) {
-				switch (options[offset]) {
-				/* skip 1 byte option */
-				case 0x00:
-				case 0x01:
-					offset++;
-					continue;
-					/* skip 4 bytes option(MSS) */
-				case 0x02:
-					offset += 4;
-					continue;
-					/* skip 3 bytes option */
-				case 0x03:
-				case 0x0e:
-					offset += 3;
-					continue;
-					/* skip 10 bytes option(TimeStamps) */
-				case 0x08:
-					offset += 10;
-					continue;
-				case 0x04:
-					return true;
-				}
+		int offset = 0;
+		while (offset < options.length) {
+			int kind = options[offset] & 0xff;
+			if (kind == 0x00) /* EOL: rest is padding */
+				return false;
+			if (kind == 0x01) { /* NOP */
+				offset++;
+				continue;
 			}
-			return false;
+			if (offset + 1 >= options.length)
+				throw new IllegalStateException(String.format(
+						"tcp option kind=0x%02x at offset=%d has no length byte: options=%s [%s]",
+						kind, offset, HexFormatter.encodeHexString(options), packet));
+			int len = options[offset + 1] & 0xff;
+			if (len < 2 || offset + len > options.length)
+				throw new IllegalStateException(String.format(
+						"tcp option kind=0x%02x at offset=%d has bad length=%d, remaining=%d: options=%s [%s]",
+						kind, offset, len, options.length - offset, HexFormatter.encodeHexString(options), packet));
+			if (kind == 0x04) /* SACK permitted */
+				return true;
+			offset += len;
 		}
+		return false;
 	}
 }

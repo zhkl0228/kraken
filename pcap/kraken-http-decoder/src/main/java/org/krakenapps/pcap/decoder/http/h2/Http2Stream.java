@@ -3,6 +3,7 @@ package org.krakenapps.pcap.decoder.http.h2;
 import edu.baylor.cs.csi5321.spdy.frames.H2DataFrame;
 import edu.baylor.cs.csi5321.spdy.frames.H2Frame;
 import edu.baylor.cs.csi5321.spdy.frames.H2FrameHeaders;
+import io.airlift.compress.zstd.ZstdInputStream;
 import org.brotli.dec.BrotliInputStream;
 import org.krakenapps.pcap.decoder.http.HttpProcessor;
 import org.krakenapps.pcap.decoder.http.impl.HttpSessionImpl;
@@ -126,6 +127,16 @@ public class Http2Stream {
                 }
             } else if ("br".equalsIgnoreCase(contentEncoding)) {
                 try (InputStream inputStream = new BrotliInputStream(new ByteArrayInputStream(data));
+                     ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                    byte[] buf = new byte[10240];
+                    int read;
+                    while ((read = inputStream.read(buf)) > 0) {
+                        baos.write(buf, 0, read);
+                    }
+                    data = baos.toByteArray();
+                }
+            } else if ("zstd".equalsIgnoreCase(contentEncoding)) {
+                try (InputStream inputStream = new ZstdInputStream(new ByteArrayInputStream(data));
                      ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
                     byte[] buf = new byte[10240];
                     int read;
